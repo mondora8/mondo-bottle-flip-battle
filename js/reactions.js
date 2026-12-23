@@ -181,6 +181,30 @@ export const REACTIONS = {
   ],
 };
 
+// ---------- winning: one signature celebration for each character, repeated ----------
+const front = { face: { at: 'front', amt: 1 }, mood: 'smile' };
+const dance = (beat, ...poses) => ({ loop: true, frames: [...poses, poses[0]].map((p, i) => [i * beat, { ...front, ...p }]) });
+const high = ['sh', 1.2, 4.6, 1.2], low = ['sh', 1.6, -2.4, 1.4], wide = ['sh', 0.6, 1.0, 4.6], chest = ['sh', 2.2, -1.6, -0.6];
+
+export const CELEBRATIONS = {
+  // Jade: alternating sky points with a sway
+  jade: dance(0.45, { R: high, L: ['hip', 0.1, 0.9, 1.9], fr: 'point', sway: 0.8 }, { L: high, R: ['hip', 0.1, 0.9, 1.9], fl: 'point', sway: -0.8 }),
+  // Rex: big double fist pumps
+  rex: dance(0.35, { R: up2(1.2).R, L: up2(1.2).L, fr: 'fist', fl: 'fist', hop: 1.8, jaw: 0.25 }, { R: chest, L: chest, fr: 'fist', fl: 'fist', drop: 0.7, bend: 0.2 }),
+  // Kai: takes a bow, then spreads his arms to the stands
+  kai: dance(0.9, { R: wide, L: wide }, { R: ['sh', 2.0, -2.0, -0.4], L: ['sh', -0.6, -3.0, 2.0], bend: 0.6, pitch: 0.35 }, { R: wide, L: wide, pitch: -0.2, jaw: 0.2 }),
+  // Rosa: hands on hips, then a clap overhead
+  rosa: dance(0.5, { R: hips.R, L: hips.L, sway: 0.7 }, { R: ['sh', 0.8, 4.4, -0.8], L: ['sh', 0.8, 4.4, -0.8], hop: 0.9 }, { R: hips.R, L: hips.L, sway: -0.7 }),
+  // Sierra: champion's flex
+  sierra: dance(0.7, { R: ['sh', 0.4, 2.2, 2.6], L: ['sh', 0.4, 2.2, 2.6], fr: 'fist', fl: 'fist', drop: 0.4, jaw: 0.2 }, { R: ['sh', 3.0, 0.6, 0.2], L: hips.L, fr: 'point' }),
+  // Skye: a skipping wave
+  skye: dance(0.32, { R: ['sh', 0.8, 3.6, 2.2], L: low, hop: 1.4 }, { R: ['sh', 0.8, 4.2, 0.4], L: low }),
+  // Milo: the running man
+  milo: dance(0.3, { R: ['sh', 2.6, 0.2, 0.4], L: low, fr: 'fist', fl: 'fist', sway: 0.5, drop: 0.5 }, { L: ['sh', 2.6, 0.2, 0.4], R: low, fr: 'fist', fl: 'fist', sway: -0.5, hop: 0.7 }),
+  // Denny: a slow, smug victory lap of the arms
+  denny: dance(0.8, { R: high, L: low, fr: 'fist' }, { R: wide, L: wide, back: 0.3, pitch: -0.15 }, { L: high, R: low, fl: 'fist' }, { R: chest, L: chest, shake: 0.25 }),
+};
+
 export const duration = (r) => r.frames[r.frames.length - 1][0];
 
 const last = new Map();

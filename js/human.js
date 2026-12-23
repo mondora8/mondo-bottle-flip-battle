@@ -189,7 +189,7 @@ export class Human {
       g.t += dt;
       target = sample(g.reaction, g.t);
       if (target.mood) { this.wantMood = target.mood; this.moodTime = 0.3; }
-      if (g.t >= duration(g.reaction)) this.gesture = null;
+      if (g.t >= duration(g.reaction)) { if (g.reaction.loop) g.t = 0; else this.gesture = null; }
     }
     if (!target && !this.pose) return;
     // everything eases, so interrupting one movement with another never snaps

@@ -1,7 +1,7 @@
 // What every venue shares: sky, lighting, the table and the spectators. The scenery is in venues.js.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VENUES } from './venues.js';
+import { makeCrowd } from './crowd.js';
 
 const V = THREE.Vector3;
 export const TABLE_Y = -2;          // physics floor: a missed bottle comes to rest on the table
@@ -76,10 +76,12 @@ function skyMaterial() {
         float y = max(v.y, 0.);
         vec3 col = mix(horizon, zenith, pow(y, .55));
         vec2 uv = v.xz / (v.y + .18) * 1.3 + time * .006;
-        float c = smoothstep(.48, .78, fbm(uv)) * clouds;
+        float c = smoothstep(.45, .74, fbm(uv + .55 * vec2(fbm(uv * 2.1), fbm(uv * 2.1 + 5.2)) - .25)) * clouds;
         float shade = fbm(uv + .15);
         vec3 lit = mix(vec3(1.,.99,.97), sunColour, .25), dim = mix(horizon, vec3(.72,.77,.86), .5);
-        col = mix(col, mix(lit, dim, smoothstep(.45,.8,shade)), c * smoothstep(.01,.14,v.y));
+        vec3 puff = mix(lit, dim, smoothstep(.42,.72,shade));
+        puff += sunColour * pow(max(dot(v, sun), 0.), 6.) * .35 * (1. - c);
+        col = mix(col, puff, c * smoothstep(.01,.14,v.y));
         vec2 cell = floor(v.xz / (v.y + .35) * 160.);
         col += stars * step(.9965, h(cell)) * smoothstep(.04, .3, v.y) * (.5 + .5 * sin(time * 2. + h(cell.yx) * 40.));
         float s = max(dot(v, sun), 0.);
@@ -89,31 +91,6 @@ function skyMaterial() {
         #include <colorspace_fragment>
       }`,
   });
-}
-
-/** Instanced spectators standing at `spots` [x, y, z], all facing the table. */
-function makeCrowd(group, spots, shirts) {
-  const count = spots.length;
-  const chest = new THREE.CapsuleGeometry(0.62, 1.1, 5, 14).scale(1.15, 1, 0.8);
-  const arm = (side) => new THREE.CapsuleGeometry(0.2, 1.25, 3, 8).rotateZ(side * 0.3).translate(side * 0.95, 0.05, 0);
-  const neck = new THREE.CylinderGeometry(0.22, 0.26, 0.5, 8).translate(0, 1.25, 0);
-  const torso = new THREE.InstancedMesh(mergeGeometries([chest, arm(1), arm(-1), neck]), pbr({ roughness: 0.85 }), count);
-  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.58, 12, 10), pbr({ roughness: 0.6 }), count);
-  const hairs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.62, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), pbr({ roughness: 0.7 }), count);
-  const m = new THREE.Matrix4(), col = new THREE.Color(), q = new THREE.Quaternion(), up = new V(0, 1, 0), one = new V(1, 1, 1);
-  const skin = [0xf1c7a3, 0xd9a577, 0xa9744f, 0x7a4e33, 0xf6d5bd];
-  const people = spots.map((p) => ({ p, phase: rnd() * 7 }));
-  people.forEach(({ p }, k) => {
-    q.setFromAxisAngle(up, Math.atan2(-p[0], -p[2]));
-    torso.setMatrixAt(k, m.compose(new V(p[0], p[1] + 1.3, p[2]), q, one));
-    head.setMatrixAt(k, m.makeTranslation(p[0], p[1] + 3.1, p[2]));
-    hairs.setMatrixAt(k, m.makeTranslation(p[0], p[1] + 3.18, p[2]));
-    torso.setColorAt(k, col.set(shirts[(rnd() * shirts.length) | 0]));
-    head.setColorAt(k, col.set(skin[(rnd() * skin.length) | 0]));
-    hairs.setColorAt(k, col.set([0x2a1b12, 0x5a3a20, 0xc99a4b, 0x111114, 0x8a4a2a][(rnd() * 5) | 0]));
-  });
-  group.add(torso, head, hairs);
-  return { people, fans: [torso, head, hairs] };
 }
 
 function release(group) {
@@ -166,7 +143,23 @@ export function buildEnvironment(scene, renderer) {
     dome.geometry.dispose(); floor.geometry.dispose(); floor.material.dispose();
   }
 
-  let current = null, group = null, crowd = null, animated = [], size = 900, tick = 0;
+  let current = null, group = null, crowd = null, animated = [], size = 900;
+  let atlas = null, spots = [], excite = 0;
+
+  function seatCrowd() {
+    if (crowd) { group.remove(crowd.mesh); crowd.mesh.geometry.dispose(); crowd.mesh.material.dispose(); crowd = null; }
+    if (!atlas || !current) return;
+    crowd = makeCrowd(atlas, spots, current.shirts, current.crowdLight, rnd);
+    group.add(crowd.mesh);
+    env.setCrowd(size);
+  }
+
+  env.setAtlas = (next) => {
+    atlas?.target.dispose();
+    atlas = next;
+    seed = 11;
+    seatCrowd();
+  };
 
   function table(venue) {
   // ---- the table ----
@@ -228,7 +221,8 @@ export function buildEnvironment(scene, renderer) {
     reflect(venue.bounce);
     table(venue);
     animated = [];
-    const spots = [];
+    crowd = null;
+    spots = [];
     venue.build({
       THREE, group, rnd, pbr, add, speckle, canvasTex, noiseNormal, GROUND_Y, TABLE_Y,
       animate: (fn) => animated.push(fn),
@@ -236,30 +230,22 @@ export function buildEnvironment(scene, renderer) {
     });
     // shuffled, so lower graphics settings thin the crowd evenly
     for (let i = spots.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [spots[i], spots[j]] = [spots[j], spots[i]]; }
-    crowd = makeCrowd(group, spots, venue.shirts);
-    env.setCrowd(size);
+    seatCrowd();
     return venue.exposure;
   };
 
   env.setCrowd = (n) => {
     size = n;
-    if (crowd) crowd.fans.forEach((x) => { x.count = Math.round(crowd.people.length * Math.min(1, n / 900)); });
+    if (crowd) crowd.mesh.geometry.instanceCount = Math.round(crowd.total * Math.min(1, n / 900));
   };
 
   env.update = (dt, time, excitement) => {
     sky.material.uniforms.time.value = time;
     for (const fn of animated) fn(dt, time);
-    if (!crowd || ++tick % 3) return;
-    const m = new THREE.Matrix4(), [torso, head, hairs] = crowd.fans;
-    crowd.people.forEach(({ p, phase }, k) => {
-      const hop = Math.max(0, Math.sin(time * (excitement ? 9 : 2.2) + phase)) * (excitement ? 1.2 : 0.18);
-      torso.getMatrixAt(k, m);
-      m.setPosition(p[0], p[1] + 1.3 + hop, p[2]);
-      torso.setMatrixAt(k, m);
-      head.setMatrixAt(k, m.makeTranslation(p[0], p[1] + 3.1 + hop, p[2]));
-      hairs.setMatrixAt(k, m.makeTranslation(p[0], p[1] + 3.18 + hop, p[2]));
-    });
-    crowd.fans.forEach((x) => { x.instanceMatrix.needsUpdate = true; });
+    if (!crowd) return;
+    excite += ((excitement ? 1 : 0) - excite) * Math.min(1, dt * 8);
+    crowd.mesh.material.uniforms.uTime.value = time;
+    crowd.mesh.material.uniforms.uExcite.value = excite;
   };
 
   env.setVenue('stadium');

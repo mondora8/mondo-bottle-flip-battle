@@ -1118,6 +1118,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   toMenu();
   requestAnimationFrame(frame);
+  setTimeout(() => world.fillStands().catch(() => {}), 1500);
   window.__mondo = { get state() { return G; }, world, launch: humanLaunch, clock: shotClock };
 }
 boot();

@@ -10,7 +10,9 @@ import { BOTTLE } from './physics.js';
 import { buildEnvironment, canvasTex, noiseNormal, GROUND_Y, TABLE_Y } from './env.js';
 import { Human, loadAnims, loadCharacter, outfit } from './human.js';
 import { Bottle } from './bottle.js';
-import { pick } from './reactions.js';
+import { pick, CELEBRATIONS } from './reactions.js';
+import { buildAtlas } from './crowd.js';
+import { CHARACTERS } from './cast.js';
 
 export const RADIUS = 11;
 export const PLAYER_COLORS = [0x1eb85a, 0xe02f2f, 0x2a6ce8];
@@ -165,7 +167,12 @@ class PlayerView {
   react(kind, points = {}) {
     if (this.out && kind !== 'cheerOn') return null;
     const h = this.human;
-    if (kind === 'win') { h.settle(); h.play('win', 0); h.express('smile', 999); return null; }
+    if (kind === 'win') {
+      h.settle(); h.express('smile', 999);
+      const own = CELEBRATIONS[h.asset.id];
+      if (own) h.perform(own, points); else h.play('win', 0);
+      return own || null;
+    }
     const reaction = pick(kind, this.index);
     h.perform(reaction, points);
     return reaction;
@@ -447,6 +454,15 @@ export class World {
     let done = 0;
     onProgress(0.1);
     await Promise.all(ids.map((id) => this.need(id).then(() => onProgress(0.1 + 0.9 * (++done / ids.length)))));
+    this.env.setAtlas(buildAtlas(this.renderer, this.assets));
+  }
+
+  /** Once the game is up, fetch the other characters so that the stands get more faces. */
+  async fillStands() {
+    if (this.quality?.lod === 1) return;          // Low: keep the download small
+    const before = this.assets.chars.size;
+    await Promise.allSettled(CHARACTERS.map((c) => this.need(c.id)));
+    if (this.assets.chars.size > before) this.env.setAtlas(buildAtlas(this.renderer, this.assets));
   }
 
   /** Fetch a character the first time it is wanted. */
@@ -626,7 +642,7 @@ export class World {
     if (kind === 'aim') {
       const at = new V(3, 0.2, 0.5), off = new V(-16, 13.5, 30);
       if (portrait > 1) { at.set(2.5, -0.5, 0); off.set(-27, 24, 11).multiplyScalar(0.62 + portrait * 0.24); }
-      local(at.clone().add(off), at);
+      local(at.clone().add(off.multiplyScalar(0.84)), at);
     } else if (kind === 'launch') {
       const at = new V(1.6, info.y + 0.5, 0);
       local(new V(-2.5, info.y + 2.5, 14 * portrait), at);

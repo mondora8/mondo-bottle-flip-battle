@@ -1,11 +1,13 @@
 // The places to play. Each one sets its sky and light, dresses the table and builds its scenery around it.
 // Venues change only the look: the physics is the same everywhere.
 import * as THREE from 'three';
+import { foliage, facade } from './scenery.js';
 
 const V = THREE.Vector3;
 const flat = (mesh) => { mesh.rotation.x = -Math.PI / 2; return mesh; };
 
-function stadium({ group, rnd, pbr, add, speckle, canvasTex, noiseNormal, spot, GROUND_Y }) {
+function stadium(kit) {
+  const { group, rnd, pbr, add, speckle, canvasTex, noiseNormal, spot, GROUND_Y } = kit;
   const steel = pbr({ color: 0xd9dee6, metalness: 1, roughness: 0.22 });
   // ---- ground and court ----
   const grass = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#5c9443'; g.fillRect(0, 0, w, h); speckle(g, w, h, 5000, ['#4f8538', '#6aa64c', '#77b257', '#47782f']); }, { repeat: [60, 60] });
@@ -82,36 +84,29 @@ function stadium({ group, rnd, pbr, add, speckle, canvasTex, noiseNormal, spot, 
 
   // ---- landscaping ----
   {
-    const count = 150, blobs = 7;
-    const leaf = pbr({ roughness: 0.95, normalMap: noiseNormal(128, 3.5, 4, [4, 4]) });
-    const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), leaf, count * blobs);
-    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.8, 7, 8), pbr({ color: 0x6b4a30, roughness: 1 }), count);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+    const count = 150;
+    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.8, 9, 8), pbr({ color: 0x5f432e, roughness: 1 }), count);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), crowns = [];
     for (let i = 0; i < count; i++) {
       const a = rnd() * Math.PI * 2, r = 84 + rnd() * 48, x = Math.cos(a) * r, z = Math.sin(a) * r, s = 0.8 + rnd() * 0.7;
-      trunks.setMatrixAt(i, m.compose(new V(x, GROUND_Y + 3.5 * s, z), q, new V(s, s, s)));
-      const green = new THREE.Color().setHSL(0.24 + rnd() * 0.1, 0.5, 0.25 + rnd() * 0.12);
-      for (let j = 0; j < blobs; j++) {
-        const size = (2 + rnd() * 1.8) * s;
-        crowns.setMatrixAt(i * blobs + j, m.compose(new V(x + (rnd() - 0.5) * 5 * s, GROUND_Y + (8 + rnd() * 5) * s, z + (rnd() - 0.5) * 5 * s), q, new V(size, size * 0.9, size)));
-        crowns.setColorAt(i * blobs + j, col.copy(green).offsetHSL(0, 0, (rnd() - 0.5) * 0.08));
-      }
+      trunks.setMatrixAt(i, m.compose(new V(x, GROUND_Y + 4.5 * s, z), q, new V(s, s, s)));
+      const colour = new THREE.Color().setHSL(0.23 + rnd() * 0.1, 0.55, 0.3 + rnd() * 0.1);
+      crowns.push({ x, y: GROUND_Y + 11.5 * s, z, rx: 5 * s, ry: 4.6 * s, colour, leaves: 46 });
     }
-    group.add(trunks, crowns);
+    group.add(trunks);
+    foliage(kit, crowns, { cardSize: 0.34 });
   }
   {
-    const pot = pbr({ color: 0xb4623f, roughness: 0.75 });
-    const bush = pbr({ color: 0x3f8a3a, roughness: 0.9, normalMap: noiseNormal(128, 4, 4, [3, 3]) });
-    const flower = [0xff6f91, 0xffd23f, 0xffffff, 0xb388ff].map((col) => pbr({ color: col, roughness: 0.6 }));
+    const pot = pbr({ color: 0xb4623f, roughness: 0.75 }), soil = pbr({ color: 0x3a2a1c, roughness: 1 });
+    const flower = ['#ff6f91', '#ffd23f', '#ffffff', '#b388ff'], beds = flower.map(() => []);
     for (let i = 0; i < 18; i++) {
       const a = (i / 18) * Math.PI * 2 + 0.17, x = Math.cos(a) * 48.5, z = Math.sin(a) * 48.5;
-      add(group, new THREE.CylinderGeometry(1.5, 1.1, 2.2, 20), pot, x, GROUND_Y + 1.1, z, { cast: true });
-      add(group, new THREE.IcosahedronGeometry(1.7, 2), bush, x, GROUND_Y + 3, z, { cast: true });
-      for (let j = 0; j < 14; j++) {
-        const u = rnd() * 6.28, v = rnd() * 1.2;
-        add(group, new THREE.SphereGeometry(0.22, 6, 5), flower[i % 4], x + Math.cos(u) * Math.sin(v) * 1.75, GROUND_Y + 3 + Math.cos(v) * 1.75, z + Math.sin(u) * Math.sin(v) * 1.75);
-      }
+      add(group, new THREE.CylinderGeometry(1.5, 1.1, 2.2, 28), pot, x, GROUND_Y + 1.1, z, { cast: true });
+      add(group, new THREE.TorusGeometry(1.5, 0.16, 8, 28), pot, x, GROUND_Y + 2.2, z).rotation.x = Math.PI / 2;
+      add(group, new THREE.CircleGeometry(1.45, 28), soil, x, GROUND_Y + 2.22, z).rotation.x = -Math.PI / 2;
+      beds[i % 4].push({ x, y: GROUND_Y + 3.2, z, rx: 1.7, ry: 1.3, colour: 0x55a048, leaves: 40 });
     }
+    beds.forEach((bed, i) => foliage(kit, bed, { flowers: flower[i], cardSize: 0.5 }));
   }
 
   // ---- hills and city skyline ----
@@ -121,20 +116,21 @@ function stadium({ group, rnd, pbr, add, speckle, canvasTex, noiseNormal, spot, 
     const h = add(group, new THREE.SphereGeometry(40 + rnd() * 35, 24, 12), hill, Math.cos(a) * r, GROUND_Y - 14, Math.sin(a) * r, { receive: false });
     h.scale.y = 0.55;
   }
-  const facades = ['#d8dde6', '#e7d3bd', '#b9c8da', '#c9b4a8'].map((base) => canvasTex(256, 512, (g, w, h) => {
-    g.fillStyle = base; g.fillRect(0, 0, w, h);
-    for (let y = 14; y < h - 20; y += 34) for (let x = 14; x < w - 24; x += 40) {
-      const l = 90 + rnd() * 90;
-      g.fillStyle = `rgb(${l * 0.6},${l * 0.85},${l + 30})`; g.fillRect(x, y, 26, 22);
-      g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(x, y, 11, 22);
-    }
-  }));
+  const fronts = [['#d8dde6', [70, 110, 150]], ['#e7d3bd', [80, 100, 120]], ['#9fb3c8', [50, 105, 140]], ['#c9b4a8', [75, 90, 110]]].map(([w, g]) => facade(kit, w, g));
+  const roof = pbr({ color: 0x8b909c, roughness: 0.9 }), plant = pbr({ color: 0x6f7686, metalness: 0.6, roughness: 0.5 });
   for (let i = 0; i < 46; i++) {
     const a = (i / 46) * Math.PI * 2 + rnd() * 0.08, r = 168 + rnd() * 70;
-    const w = 12 + rnd() * 12, h = 28 + rnd() * 55, tex = facades[i % 4];
-    const side = pbr({ map: tex, roughness: 0.45, metalness: 0.25 }), roof = pbr({ color: 0x8b909c, roughness: 0.9 });
-    const b = add(group, new THREE.BoxGeometry(w, h, w), [side, side, roof, roof, side, side], Math.cos(a) * r, GROUND_Y + h / 2, Math.sin(a) * r, { receive: false });
-    b.rotation.y = -a;
+    const w = 12 + rnd() * 12, h = 28 + rnd() * 55, side = fronts[i % 4];
+    const tower = new THREE.Group();
+    tower.position.set(Math.cos(a) * r, GROUND_Y, Math.sin(a) * r);
+    tower.rotation.y = -a;
+    group.add(tower);
+    const block = (bw, bh, y) => add(tower, new THREE.BoxGeometry(bw, bh, bw), [side, side, roof, roof, side, side], 0, y + bh / 2, 0, { receive: false });
+    block(w, h, 0);
+    add(tower, new THREE.BoxGeometry(w + 0.8, 1, w + 0.8), roof, 0, h + 0.5, 0, { receive: false });
+    if (i % 3 === 0) block(w * 0.62, h * 0.28, h + 1);
+    else add(tower, new THREE.BoxGeometry(w * 0.3, 3, w * 0.25), plant, w * 0.15, h + 2.5, -w * 0.1, { receive: false });
+    if (i % 5 === 0) add(tower, new THREE.CylinderGeometry(0.15, 0.3, 16, 6), plant, -w * 0.2, h * (i % 3 === 0 ? 1.28 : 1) + 9, 0, { receive: false });
   }
 }
 
@@ -158,8 +154,18 @@ function beach({ group, rnd, pbr, add, speckle, canvasTex, noiseNormal, spot, an
     foam.forEach((f, i) => { f.position.z = -73 - i * 9 + Math.sin(t * 0.8 + i * 2) * 2.5; });
   });
   // palms
-  const bark = pbr({ color: 0x8a6238, roughness: 1 }), frond = pbr({ color: 0x2f8f3f, roughness: 0.8, side: THREE.DoubleSide });
-  const leaf = new THREE.PlaneGeometry(11, 3, 8, 1);
+  const bark = pbr({ color: 0x8a6238, roughness: 1 });
+  const leaflets = canvasTex(512, 128, (c, w, h) => {
+    c.lineCap = 'round';
+    for (let x = 6; x < w - 20; x += 11) for (const side of [-1, 1]) {
+      const reach = 60 * Math.sin(Math.min(0.97, x / w + 0.08) * Math.PI);
+      c.strokeStyle = `hsl(${95 + rnd() * 30},55%,${30 + rnd() * 18}%)`; c.lineWidth = 7 + rnd() * 3;
+      c.beginPath(); c.moveTo(x, h / 2); c.quadraticCurveTo(x + 16, h / 2 + side * reach * 0.6, x + 30 + rnd() * 10, h / 2 + side * reach); c.stroke();
+    }
+    c.strokeStyle = '#8a8a3a'; c.lineWidth = 6; c.beginPath(); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke();
+  });
+  const frond = pbr({ map: leaflets, alphaTest: 0.45, roughness: 0.7, side: THREE.DoubleSide, emissive: 0x0d2a10 });
+  const leaf = new THREE.PlaneGeometry(11, 4, 10, 1);
   {
     const p = leaf.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -176,7 +182,7 @@ function beach({ group, rnd, pbr, add, speckle, canvasTex, noiseNormal, spot, an
       const t = (i + 0.5) / 7;
       add(group, new THREE.CylinderGeometry(0.75 - t * 0.3, 0.9 - t * 0.3, h / 7 + 0.2, 9), bark, x + lean * t * t, GROUND_Y + h * t, z, { cast: true });
     }
-    for (let i = 0; i < 8; i++) add(group, leaf.clone(), frond, x + lean, GROUND_Y + h, z, { cast: true }).rotation.y = (i / 8) * Math.PI * 2 + rnd() * 0.5;
+    for (let i = 0; i < 8; i++) { const f = add(group, leaf.clone(), frond, x + lean, GROUND_Y + h, z); f.rotation.y = (i / 8) * Math.PI * 2 + rnd() * 0.5; f.userData.noAO = true; }
     add(group, new THREE.SphereGeometry(1, 10, 8), bark, x + lean, GROUND_Y + h - 0.8, z);
   };
   for (let i = 0; i < 24; i++) {
@@ -294,7 +300,8 @@ function rooftop({ group, rnd, pbr, add, speckle, canvasTex, noiseNormal, spot, 
   }
 }
 
-function snow({ group, rnd, pbr, add, speckle, canvasTex, noiseNormal, spot, animate, GROUND_Y }) {
+function snow(kit) {
+  const { group, rnd, pbr, add, speckle, canvasTex, noiseNormal, spot, animate, GROUND_Y } = kit;
   const drift = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#d9e3ef'; c.fillRect(0, 0, w, h); speckle(c, w, h, 4000, ['#cfdbea', '#e6eef8', '#c3d1e4']); }, { repeat: [30, 30] });
   flat(add(group, new THREE.CircleGeometry(440, 64), pbr({ map: drift, roughness: 0.85, normalMap: noiseNormal(256, 1.6, 8, [40, 40]) }), 0, GROUND_Y - 0.02, 0));
   const tiles = canvasTex(256, 256, (c, w, h) => {
@@ -302,27 +309,36 @@ function snow({ group, rnd, pbr, add, speckle, canvasTex, noiseNormal, spot, ani
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const l = 130 + rnd() * 40; c.fillStyle = `rgb(${l},${l + 8},${l + 20})`; c.fillRect(x * 64 + 2, y * 64 + 2, 60, 60); }
   }, { repeat: [6, 6] });
   flat(add(group, new THREE.CircleGeometry(30, 64), pbr({ map: tiles, roughness: 0.7 }), 0, GROUND_Y + 0.02, 0));
-  // mountains
-  const rock = pbr({ color: 0x66738a, roughness: 1, flatShading: true }), cap = pbr({ color: 0xf2f6fc, roughness: 0.8, flatShading: true });
+  // mountains: ridged, snow settling on the high ground
+  const rock = pbr({ vertexColors: true, roughness: 0.95 }), cap = pbr({ color: 0xf2f6fc, roughness: 0.8 });
+  const stone = new THREE.Color(0x66738a), white = new THREE.Color(0xf4f8ff), shade = new THREE.Color();
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2 + rnd() * 0.2, r = 270 + rnd() * 90, h = 75 + rnd() * 85, w = h * (0.8 + rnd() * 0.3);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    add(group, new THREE.ConeGeometry(w, h, 7), rock, x, GROUND_Y + h / 2 - 4, z, { receive: false });
-    add(group, new THREE.ConeGeometry(w * 0.42, h * 0.42, 7), cap, x, GROUND_Y + h * 0.79 - 3.6, z, { receive: false });
+    const geo = new THREE.ConeGeometry(w, h, 48, 24, true), pos = geo.attributes.position, colours = [];
+    const phase = rnd() * 6;
+    for (let v = 0; v < pos.count; v++) {
+      const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v), t = y / h + 0.5, turn = Math.atan2(z, x);
+      const ridge = Math.sin(turn * 5 + phase + t * 4) * 0.6 + Math.sin(turn * 11 - phase + t * 13) * 0.3 + Math.sin(turn * 23 + t * 31) * 0.15;
+      const k = 1 + ridge * 0.22 * (1 - t * 0.6);
+      pos.setXYZ(v, x * k, y + Math.sin(turn * 7 + t * 17 + phase) * h * 0.025 * (1 - t), z * k);
+      shade.copy(stone).lerp(white, THREE.MathUtils.smoothstep(t + ridge * 0.16, 0.5, 0.66));
+      colours.push(shade.r, shade.g, shade.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+    geo.computeVertexNormals();
+    add(group, geo, rock, Math.cos(a) * r, GROUND_Y + h / 2 - 4, Math.sin(a) * r, { receive: false });
   }
   // pines
-  const trees = 190;
-  const needles = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 9), pbr({ color: 0x1f5c44, roughness: 0.95 }), trees * 3);
-  const frost = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 9), cap.clone(), trees);
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.7, 4, 7), pbr({ color: 0x5a3f2c, roughness: 1 }), trees);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  const trees = 170;
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.7, 12, 7), pbr({ color: 0x5a3f2c, roughness: 1 }), trees);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), tiers = [];
   for (let i = 0; i < trees; i++) {
     const a = rnd() * Math.PI * 2, r = 62 + rnd() * 95, x = Math.cos(a) * r, z = Math.sin(a) * r, s = 0.8 + rnd() * 0.8;
-    trunks.setMatrixAt(i, m.compose(new V(x, GROUND_Y + 2 * s, z), q, new V(s, s, s)));
-    for (let j = 0; j < 3; j++) needles.setMatrixAt(i * 3 + j, m.compose(new V(x, GROUND_Y + (5.5 + j * 3) * s, z), q, new V((4.4 - j * 1.1) * s, 5 * s, (4.4 - j * 1.1) * s)));
-    frost.setMatrixAt(i, m.compose(new V(x, GROUND_Y + 13.4 * s, z), q, new V(1.3 * s, 2.3 * s, 1.3 * s)));
+    trunks.setMatrixAt(i, m.compose(new V(x, GROUND_Y + 6 * s, z), q, new V(s, s, s)));
+    for (let j = 0; j < 5; j++) tiers.push({ x, y: GROUND_Y + (4 + j * 2.5) * s, z, rx: (4.6 - j * 0.85) * s, ry: 1.5 * s, colour: j === 4 ? 0xcfe4e0 : 0x2b6b50, leaves: 16 - j * 2 });
   }
-  group.add(trunks, needles, frost);
+  group.add(trunks);
+  foliage(kit, tiers, { cardSize: 0.5 });
   // log cabins with warm windows
   const logs = pbr({ color: 0x7b5233, roughness: 0.9 }), warm = pbr({ color: 0xffd28a, emissive: 0xffa63d, emissiveIntensity: 1.5 });
   [[-44, -38], [46, -34], [-52, 18]].forEach(([x, z]) => {
@@ -450,7 +466,7 @@ const CROWD = [0x2f6fd6, 0x1fa855, 0xdd3b3b, 0xf2a81d, 0xffffff, 0x35384a, 0xe86
 
 export const VENUES = {
   stadium: {
-    label: 'City Stadium', build: stadium, shirts: CROWD, exposure: 0.95,
+    label: 'City Stadium', crowdLight: 0xf2f2f2, build: stadium, shirts: CROWD, exposure: 0.95,
     sky: { zenith: '#1a57c7', horizon: '#a9d1f2', sunColour: '#ffdb99', clouds: 1, stars: 0 },
     sun: { colour: 0xfff1da, power: 2.4, from: [0.45, 0.72, 0.52] },
     ambient: { sky: 0xdcecff, ground: 0x8d7a64, power: 0.55, fill: 0.5 },
@@ -458,7 +474,7 @@ export const VENUES = {
     table: { top: 0xffffff, edge: 0x6e4728, rough: 0.38 },
   },
   beach: {
-    label: 'Sunset Beach', build: beach, shirts: [0xff6f61, 0x2ec4b6, 0xffd166, 0xffffff, 0xef476f, 0x118ab2], exposure: 0.95,
+    label: 'Sunset Beach', crowdLight: 0xffd2b0, build: beach, shirts: [0xff6f61, 0x2ec4b6, 0xffd166, 0xffffff, 0xef476f, 0x118ab2], exposure: 0.95,
     sky: { zenith: '#3553a8', horizon: '#ffb377', sunColour: '#ffa552', clouds: 0.8, stars: 0 },
     sun: { colour: 0xffd2a0, power: 2.5, from: [-0.5, 0.42, -0.45] },
     ambient: { sky: 0xffd9c2, ground: 0xb89a70, power: 0.8, fill: 1.1 },
@@ -466,7 +482,7 @@ export const VENUES = {
     table: { top: 0xfff0c8, edge: 0x9a7440, rough: 0.45 },
   },
   rooftop: {
-    label: 'Neon Rooftop', build: rooftop, shirts: [0xff2fa0, 0x22e4ff, 0xffc22e, 0xf2f2f8, 0x7c5cff, 0x2a2f45], exposure: 1.05,
+    label: 'Neon Rooftop', crowdLight: 0x8d86c8, build: rooftop, shirts: [0xff2fa0, 0x22e4ff, 0xffc22e, 0xf2f2f8, 0x7c5cff, 0x2a2f45], exposure: 1.05,
     sky: { zenith: '#050718', horizon: '#3a2560', sunColour: '#8fa4ff', clouds: 0.12, stars: 1 },
     sun: { colour: 0xdfe7ff, power: 2.3, from: [0.35, 0.75, 0.55] },
     ambient: { sky: 0xaab6ff, ground: 0x7a4a88, power: 1.35, fill: 1.2 },
@@ -474,7 +490,7 @@ export const VENUES = {
     table: { top: 0x8a8fb0, edge: 0x23263a, rough: 0.25, glow: 0x22e4ff },
   },
   snow: {
-    label: 'Snow Peak', build: snow, shirts: [0xc0392b, 0x1f6f8b, 0x2d4059, 0xf0a500, 0x3c8d5a, 0x7b4bb0], exposure: 0.82,
+    label: 'Snow Peak', crowdLight: 0xdfe8f5, build: snow, shirts: [0xc0392b, 0x1f6f8b, 0x2d4059, 0xf0a500, 0x3c8d5a, 0x7b4bb0], exposure: 0.82,
     sky: { zenith: '#2a66b8', horizon: '#cfe0f2', sunColour: '#fff0d0', clouds: 0.7, stars: 0 },
     sun: { colour: 0xfff4e4, power: 2.0, from: [0.55, 0.55, 0.4] },
     ambient: { sky: 0xd6e8ff, ground: 0xa9b8cc, power: 0.6, fill: 0.6 },
@@ -482,7 +498,7 @@ export const VENUES = {
     table: { top: 0xe9dcc6, edge: 0x54708c, rough: 0.3 },
   },
   gym: {
-    label: 'School Gym', build: gym, shirts: CROWD, exposure: 0.95,
+    label: 'School Gym', crowdLight: 0xf0e6d8, build: gym, shirts: CROWD, exposure: 0.95,
     sky: { zenith: '#59657d', horizon: '#98a2b5', sunColour: '#fff4dc', clouds: 0, stars: 0 },
     sun: { colour: 0xfff6e8, power: 1.7, from: [0.25, 0.9, 0.35] },
     ambient: { sky: 0xffffff, ground: 0xb58a5a, power: 0.9, fill: 0.8 },
